@@ -37,12 +37,13 @@
 |------|---------------|
 | **Painel** | Consenso das IAs (otimista, neutro ou pessimista), confiança e o índice principal das 12 bolsas com mini gráficos. |
 | **Mercados** | Gráfico de velas ou linha, médias, volume, MACD, Bandas de Bollinger, volatilidade e "Análise do período" com estatísticas. Notícias e Screener de cada país. |
+| **Screener** | Todas as ações da lista de cada bolsa principal analisadas por IA. As 5 mais fortes têm a análise completa (IA local + IAs por API); as demais, as IAs por API. |
 | **Melhores ativos** | Os ativos com melhor pontuação em cada mercado, do 1º ao último, com entrada, stop e alvos. |
 | **Backtest** | Confere como as recomendações passadas se saíram até hoje. |
 | **Histórico** | Qualquer dia analisado, com as notícias e o Screener daquele dia. Vem com cerca de 11 meses de análises no **banco reserva** (os dias simulados aparecem marcados). |
 | **Carteiras** | Ações, poupança, CDB e CDI; comparação de carteiras; simulação de Monte Carlo; preço médio, lotes, desdobramentos e proventos. |
 | **Desempenho e Custos** | Taxa de sucesso, tempo de resposta e custo de cada IA. |
-| **Minhas IAs** | Cada pessoa conecta a própria chave de IA (a chave fica cifrada; a tela mostra só os 4 últimos caracteres). |
+| **Minhas IAs** | Cada pessoa conecta a própria chave de IA (cifrada; a tela mostra só os 4 últimos caracteres). Ela entra no consenso, no Screener, nos Melhores ativos e nas notícias, com o nome escolhido. |
 | **Administração** | Usuários, carteiras de todos, comparação com o índice e um assistente de IA com limites de segurança. |
 | **LGPD** | Termos de Uso, Política de Privacidade, Aviso de Riscos, aceite registrado e "Meus dados" (baixar ou apagar tudo). |
 
@@ -107,7 +108,7 @@ Abra o `.env` num editor e troque estes valores:
 | `LITELLM_MASTER_KEY` | Texto aleatório | Mesmo comando da `SECRET_KEY` |
 | `ADMIN_PASSWORD_HASH` | Hash da sua senha de login | Veja [Usuários e senhas](#usuários-e-senhas) |
 
-As chaves de IA são opcionais. Sem elas, a IA local é usada.
+As chaves de IA são opcionais. Sem elas, a IA local é usada. Deixe a chave vazia sem comentário na mesma linha (o Docker passaria o comentário como valor).
 
 ### 4. Gere o certificado HTTPS local
 

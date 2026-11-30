@@ -431,7 +431,16 @@ RETORNE APENAS O JSON."""
             logger.debug(f"News qwen_direct failed: {type(e).__name__}: {e} raw={raw[:120]!r}")
         return None
 
-    tasks = [asyncio.create_task(_call(cid, m)) for cid, m in NEWS_CONSENSUS_MODELS]
+    from backend.ai_engine.litellm_client import gateway_model_configured
+    from backend.ai_engine.user_providers import load_enabled_clients
+
+    async def _call_user(client) -> str | None:
+        res = await client.analyze(prompt)
+        txt = (res.get("resumo") or "").strip() if res.get("success") else ""
+        return txt if len(txt) > 20 else None
+
+    tasks = [asyncio.create_task(_call(cid, m)) for cid, m in NEWS_CONSENSUS_MODELS if gateway_model_configured(m)]
+    tasks += [asyncio.create_task(_call_user(cl)) for cl in (await load_enabled_clients()).values()]
     tasks.append(asyncio.create_task(_call_qwen_direct()))
     pending = set(tasks)
     loop = asyncio.get_running_loop()
@@ -447,10 +456,10 @@ RETORNE APENAS O JSON."""
             except Exception:
                 r = None
             if r:
-                logger.info(f"News consensus: first success for {market_name} ({len(NEWS_CONSENSUS_MODELS) - len(pending)}/{len(NEWS_CONSENSUS_MODELS)} done)")
+                logger.info(f"News consensus: first success for {market_name} ({len(tasks) - len(pending)}/{len(tasks)} done)")
                 return r
 
-    logger.warning(f"News consensus: all {len(NEWS_CONSENSUS_MODELS)} models failed for {market_name}")
+    logger.warning(f"News consensus: all {len(tasks)} models failed for {market_name}")
     return "Não foi possível gerar o resumo no momento (timeout)."
 
 

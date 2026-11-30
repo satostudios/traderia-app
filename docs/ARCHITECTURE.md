@@ -92,7 +92,8 @@ sequenceDiagram
     P->>M: índices das 12 bolsas (yfinance)
     P->>M: notícias por país (RSS)
     P->>P: volatilidade e risco
-    P->>M: Screener e Melhores ativos (6 bolsas principais)
+    P->>M: Screener de todas as ações da lista (6 bolsas principais): 5 mais fortes com IA local + APIs, demais só APIs
+    P->>M: Melhores ativos (6 bolsas principais)
     P->>A: rodada 1: análise dos 6 mercados principais
     P->>A: rodada 2: análise dos 6 mercados extras
     A-->>P: respostas + consenso (sentimento e confiança)
@@ -101,6 +102,11 @@ sequenceDiagram
 ```
 
 **Por que duas rodadas:** o prompt com os 12 mercados de uma vez fica grande demais para a IA local (`qwen2.5:3b`, em CPU). Cada rodada leva um prompt do mesmo tamanho, e as respostas são juntadas no mesmo consenso.
+
+**Quais IAs são chamadas:**
+- **Gateway (LiteLLM):** só os modelos com chave no `.env`. Sem chave, a chamada só daria erro, então não entra.
+- **Minhas IAs:** as IAs que os usuários cadastram entram na análise principal, no Screener, nos Melhores ativos e nas notícias.
+- **IA local (Ollama):** entra em todas as etapas, menos na análise dos ativos de fora dos 5 mais fortes do Screener, porque ela é lenta em CPU.
 
 **Garantias do pipeline:**
 - **Uma execução por vez:** uma trava (`PIPELINE_LOCK`) impede duas análises simultâneas.

@@ -406,7 +406,19 @@ async def _call_ai_consensus(prompt: str) -> dict | None:
     # httpx timeout.) Janela 420s: qwen2.5:3b em CPU já levou 7m24s na seleção
     # real; o drain entre mercados evita a espera em fila, mas a geração em si
     # precisa caber na janela.
-    tasks = [_asyncio.create_task(_call(cid, m)) for cid, m in BEST_TIPS_CONSENSUS_MODELS]
+    from backend.ai_engine.litellm_client import gateway_model_configured
+    from backend.ai_engine.user_providers import load_enabled_clients
+
+    async def _call_user(client) -> dict | None:
+        res = await client.analyze(prompt)
+        if res.get("success"):
+            for k in ("success", "usage", "ia", "ia_nome"):
+                res.pop(k, None)
+            return res or None
+        return None
+
+    tasks = [_asyncio.create_task(_call(cid, m)) for cid, m in BEST_TIPS_CONSENSUS_MODELS if gateway_model_configured(m)]
+    tasks += [_asyncio.create_task(_call_user(cl)) for cl in (await load_enabled_clients()).values()]
     tasks.append(_asyncio.create_task(_call_qwen_direct()))
     total = len(tasks)
     pending = set(tasks)

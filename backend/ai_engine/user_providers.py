@@ -143,15 +143,16 @@ def public_view(row: UserAIProvider) -> Dict[str, Any]:
 class UserAIClient:
     """Mesmo contrato do LiteLLMClient.analyze: dict com success/usage/erro."""
 
-    def __init__(self, client_id: str, provider: str, model: str, api_key: str):
+    def __init__(self, client_id: str, provider: str, model: str, api_key: str, name: str | None = None):
         self.client_id = client_id
+        self.name = name or client_id          # nome que o usuário deu (aparece nas telas)
         self.provider = provider
         self.model = model
         self.api_key = api_key
         self.base_url = PRESETS[provider]["base_url"].rstrip("/")
 
     def _fail(self, error: str) -> Dict[str, Any]:
-        return {"error": error, "ia": self.client_id, "success": False,
+        return {"error": error, "ia": self.client_id, "ia_nome": self.name, "success": False,
                 "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
 
     async def _chat(self, prompt: str, max_tokens: int) -> Dict[str, Any]:
@@ -206,6 +207,7 @@ class UserAIClient:
         usage = data.get("usage") or {}
         parsed.update({
             "ia": self.client_id,
+            "ia_nome": self.name,
             "success": True,
             "usage": {
                 "prompt_tokens": usage.get("prompt_tokens", 0) or 0,
@@ -291,5 +293,5 @@ async def load_enabled_clients() -> Dict[str, UserAIClient]:
         if key is None:
             logger.warning(f"Minha IA {client_id_for(row)}: chave ilegível — ignorada")
             continue
-        clients[client_id_for(row)] = UserAIClient(client_id_for(row), row.provider, row.model, key)
+        clients[client_id_for(row)] = UserAIClient(client_id_for(row), row.provider, row.model, key, name=row.name)
     return clients

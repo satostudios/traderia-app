@@ -262,6 +262,7 @@ def test_orchestrator_includes_deepseek(monkeypatch):
     assert "deepseek" in orchestrator.clients
     # Also verify gateway mode exposes expected litellm models
     monkeypatch.setattr(_settings, "litellm_api_url", "http://litellm:4000")
+    monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")   # gateway só cria clientes com chave
     gw = AIOrchestrator()
     assert any(k.startswith("litellm_") for k in gw.clients)
 

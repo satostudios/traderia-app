@@ -116,9 +116,10 @@ class AIOrchestrator:
 
         if self.use_litellm:
             logger.info("Orchestrator: using LiteLLM gateway at %s", settings.litellm_api_url)
-            from .litellm_client import LiteLLMClient
+            from .litellm_client import LiteLLMClient, gateway_model_configured
             for client_id, model_name in LITELLM_MODELS:
-                self.clients[client_id] = LiteLLMClient(model_name=model_name, client_id=client_id)
+                if gateway_model_configured(model_name):   # sem chave no .env só daria erro
+                    self.clients[client_id] = LiteLLMClient(model_name=model_name, client_id=client_id)
         else:
             logger.info("Orchestrator: using legacy clients (no LiteLLM configured)")
             from .claude_client    import ClaudeClient
@@ -295,6 +296,10 @@ class AIOrchestrator:
             logger.debug(f"BestAI weighting failed: {e}")
 
         consensus = self.aggregator.aggregate(ai_responses)
+        # Nome que o usuário deu às IAs de "Minhas IAs" (a tela mostra no lugar do código interno)
+        nomes = {k: v["ia_nome"] for k, v in ai_responses.items() if isinstance(v, dict) and v.get("ia_nome")}
+        if nomes and isinstance(consensus, dict) and "error" not in consensus:
+            consensus["ias_nomes"] = nomes
 
         # If all AIs failed, generate synthetic fallback resume to ensure frontend never empty
         if "error" in consensus:

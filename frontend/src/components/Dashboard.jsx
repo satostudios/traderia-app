@@ -69,8 +69,8 @@ function Consensus({ consensus }) {
           </div>
           <div className="stat-value num">{ok.length} de {total}</div>
           <div className="ia-list">
-            {ok.map(ia => <span key={ia} className="ia-chip ok"><i />{ia}</span>)}
-            {failed.map(ia => <span key={ia} className="ia-chip" title="Não respondeu nesta análise"><i />{ia}</span>)}
+            {ok.map(ia => <span key={ia} className="ia-chip ok"><i />{consensus.ias_nomes?.[ia] || ia}</span>)}
+            {failed.map(ia => <span key={ia} className="ia-chip" title="Não respondeu nesta análise"><i />{consensus.ias_nomes?.[ia] || ia}</span>)}
           </div>
         </div>
       </div>

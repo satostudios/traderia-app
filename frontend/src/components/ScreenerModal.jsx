@@ -359,6 +359,8 @@ const AI_LABELS = {
   screener_groq: "Groq",
   screener_mistral: "Mistral",
   screener_gemini: "Gemini",
+  screener_deepseek: "DeepSeek",
+  qwen_direct: "IA local",
   screener_auto: "AutoRouter",
   screener_nemotron: "Nemotron",
   groq: "Groq",
@@ -403,7 +405,7 @@ function AIConsensusPanel({ individualAIs, consensus }) {
               background: `${color}12`, border: `1px solid ${color}30`,
               fontSize: "0.62rem", fontWeight: 700, color,
             }}>
-              <span>{AI_LABELS[key] || key}</span>
+              <span>{AI_LABELS[key] || val?.ia_nome || key}</span>
               {ok ? (
                 <span style={{ fontWeight: 800 }}>{score}%</span>
               ) : (
@@ -482,7 +484,8 @@ function TradeBox({ label, data }) {
 }
 
 function HitCard({ hit }) {
-  const [open, setOpen] = useState(true);
+  // análise completa (5 mais fortes) aberta; os demais ativos começam fechados
+  const [open, setOpen] = useState(!["api", "sem_ia"].includes(hit.nivel_analise));
   const ai = hit.ai_analysis;
   const individualAIs = hit.individual_ais;
   const hasConsensus = individualAIs && Object.keys(individualAIs).length > 0;
@@ -500,6 +503,12 @@ function HitCard({ hit }) {
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
           <span style={{ fontWeight: 800, fontSize: "0.95rem" }}>{hit.ticker}</span>
+          {hit.filtro_tecnico === false && (
+            <span title="Não bateu os critérios técnicos do screener hoje; a IA analisou mesmo assim."
+              style={{ fontSize: "0.58rem", fontWeight: 700, padding: "0.1rem 0.4rem", borderRadius: "3px", color: "var(--fg-subtle)", border: "1px dashed var(--border)" }}>
+              fora do filtro
+            </span>
+          )}
           <span style={{ fontWeight: 600, fontSize: "0.85rem", color: "var(--fg-muted)" }}>{hit.close?.toLocaleString("pt-BR")}</span>
           {ai?.adequado_swing && (
             <span style={{ fontSize: "0.6rem", fontWeight: 800, padding: "0.15rem 0.5rem", borderRadius: "3px", color: dirColor(ai.swing_trade?.direcao), background: `${dirColor(ai.swing_trade?.direcao)}18`, textTransform: "uppercase" }}>
@@ -666,7 +675,9 @@ export default function ScreenerModal({ market, label, flag, onClose, preload, d
         {data && !loading && (
           <>
             <div style={{ fontSize: "0.75rem", color: "var(--fg-subtle)", marginBottom: "1rem" }}>
-              {data.hits?.length ?? 0} sinais encontrados · {data.scanned} ativos escaneados · clique para recolher
+              {data.analise_completa != null
+                ? `${data.hits?.length ?? 0} ativos analisados de ${data.scanned} · ${data.com_filtro ?? 0} no filtro técnico · os ${data.analise_completa} mais fortes têm análise completa (IA local + APIs)`
+                : `${data.hits?.length ?? 0} sinais encontrados · ${data.scanned} ativos escaneados · clique para recolher`}
             </div>
 
             {data.hits?.length === 0 && (
@@ -676,7 +687,16 @@ export default function ScreenerModal({ market, label, flag, onClose, preload, d
             )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-              {data.hits?.map((hit, i) => <HitCard key={i} hit={hit} />)}
+              {data.hits?.map((hit, i) => (
+                <div key={`${hit.ticker}-${i}`}>
+                  {i > 0 && hit.nivel_analise !== data.hits[i - 1].nivel_analise && hit.nivel_analise !== "completa" && (
+                    <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--fg-subtle)", margin: "0.75rem 0 0.4rem", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                      {hit.nivel_analise === "api" ? "Demais ativos · analisados pelas IAs por API" : "Demais ativos · sem IA por API disponível (só indicadores)"}
+                    </div>
+                  )}
+                  <HitCard hit={hit} />
+                </div>
+              ))}
             </div>
           </>
         )}

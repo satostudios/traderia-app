@@ -308,7 +308,12 @@ def _assess_mtf_confluence(mtf_data: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _screen_ticker(ticker: str) -> Dict[str, Any] | None:
+def _screen_ticker(ticker: str, keep_all: bool = False) -> Dict[str, Any] | None:
+    """Indicadores técnicos de um ativo.
+
+    keep_all=False: devolve só quem passa no filtro técnico (comportamento original).
+    keep_all=True: devolve todos, com "filtro_tecnico" e "forca_tecnica" para ordenar.
+    """
     import time
     # Retry wrapper for transient yfinance DNS failures (guce.yahoo.com)
     hist = None
@@ -381,7 +386,8 @@ def _screen_ticker(ticker: str) -> Dict[str, Any] | None:
             long_signals  = bull_cross or rsi_os
             short_signals = bear_cross or rsi_ob
 
-        if not (long_signals or short_signals):
+        passou_filtro = bool(long_signals or short_signals)
+        if not passou_filtro and not keep_all:
             return None
 
         # ── Bollinger ───────────────────────────────────────────────────────
@@ -432,9 +438,19 @@ def _screen_ticker(ticker: str) -> Dict[str, Any] | None:
             elif cross == "double_death":
                 signals.append("Double Death Cross (MA9↓MA21↓MA50)")
 
+        # Força técnica (0-10): ordena os ativos para escolher os 5 da análise completa
+        forca = ((2 if passou_filtro else 0)
+                 + (3 if (bull_cross or bear_cross) else 0)
+                 + (2 if (rsi_os or rsi_ob) else 0)
+                 + (1 if (bollinger_confirms_long or bollinger_confirms_short) else 0)
+                 + (1 if volume_info.get("above_average") else 0)
+                 + (1 if ma_ribbon and ma_ribbon.get("alignment") in ("bullish", "bearish") else 0))
+
         return {
             "ticker":                ticker,
             "close":                 round(current_close, 2),
+            "filtro_tecnico":        passou_filtro,
+            "forca_tecnica":         forca,
             "rsi":                   rsi,
             "macd":                  round(float(macd_now), 4),
             "macd_signal":           round(float(sig_now), 4),
@@ -639,7 +655,7 @@ def _build_trade_prompt(hit: Dict[str, Any], fund_str: str, news_str: str) -> st
     return TRADE_PROMPT.format(
         ticker=hit["ticker"], close=hit["close"],
         asset_type="FII (Fundo Imobiliário)" if hit["ticker"].endswith("11.SA") else "Ação",
-        signals="\n".join(f"- {s}" for s in hit["signals"]),
+        signals="\n".join(f"- {s}" for s in hit["signals"]) or "- Nenhum sinal técnico forte hoje (ativo fora do filtro do screener)",
         rsi=hit["rsi"],
         macd=hit["macd"], macd_signal=hit["macd_signal"],
         ema50=hit.get("ema50") or "N/A",
@@ -739,8 +755,22 @@ def _compute_screener_consensus(ai_responses: Dict[str, Dict]) -> Dict[str, Any]
     }
 
 
-async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any]) -> Dict[str, Any]:
-    """Chama todas as IAs do consenso em paralelo e agrega os resultados."""
+def _apply_confidence_rule(result: Dict[str, Any], cid: str) -> Dict[str, Any]:
+    """Confiança < 80 nunca recomenda operação (mesma regra para todas as IAs)."""
+    if result.get("score_confianca", 0) < 80 and (result.get("adequado_swing") or result.get("adequado_day")):
+        result["adequado_swing"] = False
+        result["adequado_day"] = False
+        result["motivo_nao_recomendado"] = f"[{cid}] Confiança insuficiente ({result.get('score_confianca')}%)."
+    return result
+
+
+async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any],
+                               use_local: bool = True, user_clients: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """Chama as IAs do consenso em paralelo e agrega os resultados.
+
+    use_local=False: só IAs por API (gateway com chave + Minhas IAs), sem a IA local.
+    """
+    user_clients = user_clients or {}
     fund = extra.get("fundamentals", {})
     news = extra.get("news", [])
     fund_str = "\n".join(f"- {k}: {v}" for k, v in fund.items() if v is not None) or "Não disponível"
@@ -749,8 +779,16 @@ async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any]) -> Di
 
     individual: Dict[str, Dict] = {}
 
+    async def _call_user(cid: str, client) -> Dict[str, Any]:
+        res = await client.analyze(prompt)
+        if res.get("success"):
+            for k in ("success", "usage"):
+                res.pop(k, None)
+            return _apply_confidence_rule(res, cid)
+        return {"error": res.get("error", "unknown"), "ia": cid, "ia_nome": res.get("ia_nome")}
+
     if os.environ.get("LITELLM_API_URL", ""):
-        from backend.ai_engine.litellm_client import LiteLLMClient
+        from backend.ai_engine.litellm_client import LiteLLMClient, gateway_model_configured
 
         async def _call_ai(client_id: str, model_name: str):
             # timeout 360s (janela 300 + folga): bounds leftover time after phase.
@@ -772,7 +810,9 @@ async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any]) -> Di
                 logger.warning(f"AI {client_id} failed for {hit['ticker']}: {e}")
                 return {"error": str(e), "ia": client_id}
 
-        tasks = [(cid, asyncio.create_task(_call_ai(cid, mn))) for cid, mn in SCREENER_AI_MODELS]
+        tasks = [(cid, asyncio.create_task(_call_ai(cid, mn)))
+                 for cid, mn in SCREENER_AI_MODELS if gateway_model_configured(mn)]
+        tasks += [(cid, asyncio.create_task(_call_user(cid, cl))) for cid, cl in user_clients.items()]
 
         # GRATUIDADE_IA: caminho DIRETO ao Ollama (sem proxy LiteLLM) como membro
         # extra. Proxied `ollama-qwen25` aborta >60s E compete pela FIFO do Ollama
@@ -818,7 +858,8 @@ async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any]) -> Di
                 logger.warning(f"Screen qwen_direct failed for {hit['ticker']}: {type(e).__name__}: {e} raw={raw[:120]!r}")
             return {"error": "qwen_direct failed", "ia": "qwen_direct"}
 
-        tasks.append(("qwen_direct", asyncio.create_task(_call_qwen_direct())))
+        if use_local:
+            tasks.append(("qwen_direct", asyncio.create_task(_call_qwen_direct())))
         cid_by_task = {id(tc): c for c, tc in tasks}
         # Wait up to 300s (Ollama local em CPU leva ~40-300s no prompt grande de
         # trade; janela menor corta o modelo local quando as APIs estão 429/402)
@@ -828,7 +869,7 @@ async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any]) -> Di
         # own within their own httpx timeout.
         pending = {tc for _, tc in tasks}
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + 300
+        deadline = loop.time() + (300 if use_local else 150)
         while pending:
             remaining = deadline - loop.time()
             if remaining <= 0:
@@ -841,7 +882,7 @@ async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any]) -> Di
                 except Exception:
                     res = {"error": "exception", "ia": cid}
                 individual[cid] = res
-        for cid, *_ in SCREENER_AI_MODELS:
+        for cid, _t in tasks:
             individual.setdefault(cid, {"error": "timeout", "ia": cid})
 
     else:
@@ -866,6 +907,8 @@ async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any]) -> Di
                     individual["groq"] = ai_data
             except Exception as e:
                 individual["groq"] = {"error": str(e)}
+        for cid, cl in user_clients.items():
+            individual[cid] = await _call_user(cid, cl)
 
     consensus = _compute_screener_consensus(individual)
 
@@ -875,8 +918,22 @@ async def _analyze_hit_with_ai(hit: Dict[str, Any], extra: Dict[str, Any]) -> Di
     }
 
 
+TOP_ANALISE_COMPLETA = 5   # por bolsa: IA local + APIs; os demais só pelas IAs por API
+
+
+def _rank_key(hit: Dict[str, Any]):
+    return (bool(hit.get("filtro_tecnico")), hit.get("forca_tecnica", 0),
+            (hit.get("volume") or {}).get("relative") or 0)
+
+
 async def run_screener_for_market(market: str) -> Dict[str, Any]:
-    """Runs screener for all tickers of a market. Hits get AI analysis."""
+    """Todos os ativos da bolsa recebem análise de IA.
+
+    Os 5 mais fortes (filtro técnico + força) têm a análise completa, com a IA
+    local e as IAs por API. Os demais são analisados só pelas IAs por API
+    (gateway com chave e Minhas IAs), que são rápidas; sem nenhuma API
+    disponível, ficam só com os indicadores.
+    """
     # Drain: market anterior pode deixar leftover (FIFO fantasma no Ollama) — só
     # começa a análise deste mercado com o servidor ocioso (GRATUIDADE_IA).
     from backend.ai_engine.litellm_client import await_ollama_idle
@@ -890,16 +947,23 @@ async def run_screener_for_market(market: str) -> Dict[str, Any]:
 
     async def fetch(ticker):
         async with semaphore:
-            return await loop.run_in_executor(None, _screen_ticker, ticker)
+            return await loop.run_in_executor(None, _screen_ticker, ticker, True)
 
     results = await asyncio.gather(*[fetch(t) for t in tickers], return_exceptions=True)
-    hits = [r for r in results if isinstance(r, dict)]
+    hits = sorted((r for r in results if isinstance(r, dict)), key=_rank_key, reverse=True)
+    com_filtro = sum(1 for h in hits if h.get("filtro_tecnico"))
+
+    from backend.ai_engine.user_providers import load_enabled_clients
+    from backend.ai_engine.litellm_client import gateway_model_configured
+    user_clients = await load_enabled_clients()
+    api_disponivel = bool(user_clients) or (
+        bool(os.environ.get("LITELLM_API_URL", "")) and any(gateway_model_configured(m) for _, m in SCREENER_AI_MODELS))
 
     # Fetch fundamentals + news + AI analysis + MTF for hits (parallel)
     if hits:
         logger.info(f"Screener {market}: {len(hits)} hits — fetching MTF + fundamentals + AI analysis...")
 
-        async def enrich(hit):
+        async def enrich(hit, use_local=True):
             # MTF enrichment (weekly + monthly only — daily already in hit via _screen_ticker)
             try:
                 mtf_weekly_monthly = await loop.run_in_executor(
@@ -920,7 +984,8 @@ async def run_screener_for_market(market: str) -> Dict[str, Any]:
                 hit["mtf_confluence"] = {"score": 0, "alignment": "unavailable", "strength": "sem_confluencia", "description": "Erro MTF"}
 
             extra = await loop.run_in_executor(None, _fetch_fundamentals_and_news, hit["ticker"])
-            ai    = await _analyze_hit_with_ai(hit, extra)
+            ai    = await _analyze_hit_with_ai(hit, extra, use_local=use_local, user_clients=user_clients)
+            hit["nivel_analise"] = "completa" if use_local else "api"
             if ai and ai.get("consensus"):
                 consensus = ai["consensus"]
                 for trade_key in ("swing_trade", "day_trade"):
@@ -937,16 +1002,31 @@ async def run_screener_for_market(market: str) -> Dict[str, Any]:
 
         # GRATUIDADE_IA: modelos locais (Ollama) são single-thread em CPU —
         # hits em paralelo disputam o worker e estouram as janelas de consenso.
-        ai_semaphore = asyncio.Semaphore(1)  # 1 hit com IA por vez
+        ai_semaphore = asyncio.Semaphore(1)  # 1 ativo com IA local por vez
+        api_semaphore = asyncio.Semaphore(2)  # APIs: 2 por vez, para respeitar limites por minuto
 
         async def enrich_limited(hit):
             async with ai_semaphore:
                 return await enrich(hit)
 
-        hits = await asyncio.gather(*[enrich_limited(h) for h in hits])
+        async def enrich_api(hit):
+            async with api_semaphore:
+                return await enrich(hit, use_local=False)
 
-    logger.info(f"Screener {market}: {len(hits)} hits / {len(tickers)} scanned")
-    return {"market": market, "hits": list(hits), "scanned": len(tickers)}
+        principais = hits[:TOP_ANALISE_COMPLETA]
+        restantes = hits[TOP_ANALISE_COMPLETA:]
+        principais = list(await asyncio.gather(*[enrich_limited(h) for h in principais]))
+        if restantes and api_disponivel:
+            logger.info(f"Screener {market}: {len(restantes)} ativos restantes — análise pelas IAs por API")
+            restantes = list(await asyncio.gather(*[enrich_api(h) for h in restantes]))
+        else:
+            for h in restantes:
+                h["nivel_analise"] = "sem_ia"
+        hits = principais + restantes
+
+    logger.info(f"Screener {market}: {len(hits)} ativos analisados ({com_filtro} no filtro técnico) / {len(tickers)} na lista")
+    return {"market": market, "hits": list(hits), "scanned": len(tickers),
+            "com_filtro": com_filtro, "analise_completa": min(TOP_ANALISE_COMPLETA, len(hits))}
 
 
 async def run_all_screeners() -> Dict[str, Any]:

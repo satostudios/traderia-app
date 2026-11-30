@@ -14,6 +14,7 @@ O LiteLLM gerencia:
 
 import asyncio
 import json
+import os
 import logging
 import re
 from typing import Dict, Any, Optional
@@ -73,6 +74,28 @@ SYSTEM_PROMPT = (
 # o pipeline dispara 6 mercados × 5 modelos = 30 chamadas simultâneas, que
 # saturam o Ollama local (CPU) e os free tiers das APIs → timeouts em massa.
 AI_SEMAPHORE = asyncio.Semaphore(4)
+
+
+# Modelos do gateway que dependem de uma chave no .env. Sem a chave, a chamada só
+# devolve erro 500: melhor não chamar (e não mostrar como "erro" na tela).
+GATEWAY_KEYS = {
+    "groq": "GROQ_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+    "gemini": "GOOGLE_AI_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+}
+
+
+def gateway_model_configured(model_name: str) -> bool:
+    """True se o modelo do gateway tem a chave de que precisa (ou não precisa de chave)."""
+    for prefix, env in GATEWAY_KEYS.items():
+        if model_name.startswith(prefix):
+            value = os.environ.get(env, "").strip()
+            # O Docker Compose passa o comentário da linha do .env como valor
+            # ("GROQ_API_KEY=   # free …" chega como "# free …"): isso não é chave.
+            return bool(value) and not value.startswith("#")
+    return True
 
 
 async def await_ollama_idle(host: str = "opencode", port: int = 11434, max_wait: float = 120.0, probe_fast_s: float = 8.0) -> bool:
