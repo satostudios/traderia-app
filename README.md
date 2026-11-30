@@ -346,10 +346,11 @@ Lista completa: [docs/INSTALLATION.md#solução-de-problemas](docs/INSTALLATION.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Como contribuir: ambiente, branches, testes e pull requests |
 
 ## Demo
-Para acessar a demo no site traderia.com.br :
+Para acessar a demonstração no site **[traderia.com.br](https://www.google.com/search?q=https://traderia.com.br)**, utilize as credenciais abaixo conforme o perfil desejado:
 
-Digite admin e coloque a senha traderia para usuário comum 
-Digite administrator e coloca a senha Dr.Doom45@ para usuário administrador
+| Perfil de Acesso | Usuário | Senha |
+| --- | --- | --- |
+| **Usuário Comum** | `admin` | `traderia` |
+| **Administrador** | `administrator` | `Dr.Doom45@` |
 
-Caso o site esteja fora do ar no momento de acesso, abra um issue que nossa equipe técnica irá arrumar para que você tenha uma ótima experiência.
-
+> **Nota:** Caso o site esteja fora do ar no momento do acesso, abra uma *issue* no repositório para que nossa equipe técnica possa restabelecer o serviço o quanto antes e garantir uma ótima experiência.
