@@ -1,0 +1,25 @@
+fastapi==0.115.11
+uvicorn[standard]==0.34.0
+yfinance==1.2.0
+pandas==2.2.3
+pytz==2025.1
+numpy==2.2.6
+httpx==0.28.1
+apscheduler==3.11.0
+sqlalchemy[asyncio]==2.0.38
+asyncpg==0.30.0
+redis==7.4.1
+pydantic-settings==2.8.1
+python-dotenv==1.2.2
+anthropic==0.89.0
+openai==2.30.0
+mistralai>=2.0.0,<3.0.0
+groq==1.1.2
+# Security — PyJWT 2.14.0+ corrige as advisories de confusão de algoritmo (DER/PEM/JWK)
+# redis 7.4.1 usa o extra 'jwt' como opcional, sem conflito com esta versão
+PyJWT==2.15.1
+cryptography==50.0.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.3.0
+slowapi==0.1.9
+python-multipart==0.0.31

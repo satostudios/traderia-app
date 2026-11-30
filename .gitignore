@@ -1,0 +1,84 @@
+# ─────────────────────────────────────────────────────────────────────
+# Nunca versionar: segredos, backups, dados reais e arquivos da máquina
+# ─────────────────────────────────────────────────────────────────────
+
+# ── Segredos e configuração local ────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.local.md
+ACESSO*.md
+*.secret
+*.secrets
+secrets/
+credentials*.json
+
+# ── Certificados e chaves (gerados na instalação) ────────────────────
+nginx/certs/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# ── Backups e dumps de banco (contêm dados reais) ────────────────────
+backup/
+backups/
+*.bak
+*.bk
+*.dump
+*.sql
+*.sql.gz
+SHA256SUMS
+
+# ── Bancos locais ─────────────────────────────────────────────────────
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# ── Dados persistentes do Docker (se mapeados para pastas locais) ───
+volumes/
+postgres_data/
+opencode_data/
+
+# ── Python ────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ── Node / frontend ───────────────────────────────────────────────────
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# ── Logs, temporários e resultados de execução ───────────────────────
+*.log
+*.tmp
+*.swp
+ref.txt
+erro.txt
+opencode.txt
+smoke_test_result.json
+integration_full_result.json
+
+# ── Editores e sistema operacional ───────────────────────────────────
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+desktop.ini

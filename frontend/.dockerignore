@@ -1,0 +1,6 @@
+# O Dockerfile instala as dependências com `npm install` e depois faz
+# `COPY . .`. Sem estas exclusões, o node_modules da máquina hospedeira
+# sobrescreve o da imagem (locks diferentes -> Vite 8.0.8 + rolldown
+# 1.0.0-rc.15) e `npm run build` falha com "paths[1] argument must be string".
+node_modules
+dist

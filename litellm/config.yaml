@@ -1,0 +1,149 @@
+# LiteLLM Config — Traderia AI Gateway
+# Docs: https://docs.litellm.ai/docs/proxy/configs
+#
+# Fallback chain (primary → backups):
+#   Orchestrator: Groq → Mistral → Gemini → DeepSeek → Ollama local (free)
+#   Screener:     Groq → Mistral → Gemini → DeepSeek → Ollama local (free)
+#   News/BestTips:Groq → Mistral → Gemini → DeepSeek → Ollama local (free)
+#
+# NOTAS (branch GRATUIDADE_IA):
+# - A conta OpenRouter NÃO tem créditos (402 Insufficient credits). Por isso os
+#   modelos openrouter-* foram REMOVIDOS das listas de consenso do backend
+#   (news/best_tips/screener/orchestrator) — eram puro dead weight que travava o
+#   pipeline por 60s até dar timeout.
+# - No lugar entram os modelos 100% GRATUITOS via LiteLLM:
+#     * ollama-* → modelos open-weights locais servidos pelo container `opencode`
+#       (Ollama, http://opencode:11434). Definidos em docker-compose via
+#       OLLAMA_MODELS (default: qwen2.5:3b — leve ~1.9GB e robusto com JSON).
+# - Os modelos openrouter-* ficam AQUI apenas como fallback gateway (caso a conta
+#   ganhe créditos no futuro), mas não são mais usados como consenso principal.
+# - Groq/Mistral/Gemini/DeepSeek usam os free tiers das próprias APIs — quando
+#   atingem rate-limit (429) respondem rápido; não há fallback API→ollama para
+#   não multiplicar chamadas ao Ollama (num_retries=0).
+# - No consenso ATIVO do backend usamos apenas ollama-qwen25 (3b, leve/rápido em
+#   CPU). phi4-mini e llama3.2 ficam opcionais (OLLAMA_MODELS extra) fora do
+#   default para não ocupar RAM/swap do host com múltiplos modelos carregados.
+
+model_list:
+  # ── Groq (fast inference, primary) ──────────────────────────────────
+  - model_name: groq-primary
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  # ── Mistral (secondary) ─────────────────────────────────────────────
+  - model_name: mistral-primary
+    litellm_params:
+      model: mistral/mistral-small-latest
+      api_key: os.environ/MISTRAL_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  # ── Gemini (tertiary) ───────────────────────────────────────────────
+  - model_name: gemini-primary
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GOOGLE_AI_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  # ── DeepSeek (free tier API) ────────────────────────────────────────
+  - model_name: deepseek-primary
+    litellm_params:
+      model: deepseek/deepseek-v3.2
+      api_key: os.environ/DEEPSEEK_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  # ── Ollama local (GRATUITO — servido pelo container `opencode`) ─────
+  # REMOVIDO do model_list na validação final: o backend não roteia mais o qwen
+  # local via LiteLLM (news/best_tips/screener/orchestrator usam o caminho DIRETO
+  # /api/chat, determinístico). Sem a entrada, o health/latency tracking do
+  # LiteLLM para de sondar a rota ollama a cada ~17-60s — essas sondas mantinham
+  # a FIFO do Ollama ocupada com trabalho fantasma e atrasavam o direto além da
+  # janela. O modelo segue disponível no Ollama para o acesso direto.
+
+  # ── OpenRouter Auto Router (backup gateway apenas — requer créditos) ─
+  # Usa a IA do OpenRouter para escolher o melhor modelo por prompt/tarefa.
+  # Requer créditos na conta OpenRouter para modelos pagos.
+  - model_name: openrouter-auto
+    litellm_params:
+      model: openrouter/auto
+      api_key: os.environ/OPENROUTER_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  # ── OpenRouter free models (fallback gateway — limites 50 req/dia)
+  - model_name: openrouter-nemotron-ultra
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  - model_name: openrouter-nemotron-super
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3-super-120b-a12b:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  - model_name: openrouter-gemma4
+    litellm_params:
+      model: openrouter/google/gemma-4-31b-it:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  - model_name: openrouter-glm52
+    litellm_params:
+      model: openrouter/z-ai/glm-5.2:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+  - model_name: openrouter-minimax
+    litellm_params:
+      model: openrouter/minimax/minimax-m3:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      max_tokens: 4096
+      temperature: 0.3
+
+router_settings:
+  # simple-shuffle: round-robin determinístico. O usage-based-routing-v2 aplicava
+  # cooldown/latência heurística e CORTava as chamadas lentas do Ollama local a
+  # ~60s (JSON truncado → consenso falha). Com shuffle o router apenas faz
+  # round-robin entre os modelos do grupo; quem responde rápido (429 das APIs)
+  # falha cedo e o qwen local completa dentro do seu próprio timeout.
+  routing_strategy: simple-shuffle
+  # num_retries=0: quando um free tier responde 429, queremos o erro RÁPIDO no
+  # consenso (os outros 4 modelos + Ollama local cobrem), não re-emissão que
+  # multiplica a carga. Sem fallback API→ollama: fallback de API só multiplicaria
+  # chamadas ao Ollama em CPU, criando fila/backlog de trabalho fantasma.
+  num_retries: 0
+  retry_after: 2
+# timeout: os modelos locais (Ollama) em CPU levam 40s-5min por prompt grande
+  # (o prompt de seleção de tips com dados reais passou de 300s). Com timeout
+  # curto o router CORTa a chamada antes do modelo terminar → consenso falha e
+  # faltam resumos/análises. 900s cobre os piores casos do Ollama.
+  timeout: 900
+  allowed_fails: 2
+  cooldown_time: 20
+
+litellm_settings:
+  # Master key for the proxy (internal use — backend connects without key)
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Drop any unsupported params instead of erroring
+  drop_params: true
+  # Set response format to json_object when requested
+  set_json_response: true
+  # Disable spending tracking DB (we use our own cost_tracker)
+  disable_spend_logs: true
+  # Disable error logging to DB
+  disable_error_logs: false
+
+general_settings:
+  # Backend can connect without authentication (internal network only)
+  disable_auth: true

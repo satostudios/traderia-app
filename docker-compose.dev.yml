@@ -1,0 +1,21 @@
+# Development override — exposes ports directly, skips nginx
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# As portas são publicadas apenas em 127.0.0.1 (loopback): suficiente para
+# testar no próprio PC e evita expor PostgreSQL/Redis/backend na rede local.
+# Se precisar acessar de outro dispositivo, troque para 0.0.0.0 conscientemente.
+
+services:
+  backend:
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - ENVIRONMENT=development
+
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  cache:
+    ports:
+      - "127.0.0.1:6379:6379"

@@ -1,0 +1,5 @@
+# Scripts e arquivos usados dentro dos containers Linux precisam de LF.
+# Sem isso, num clone no Windows (core.autocrlf=true) o container da IA local
+# falha com "exec /start.sh: no such file or directory".
+*.sh text eol=lf
+Dockerfile text eol=lf

@@ -1,0 +1,25 @@
+.admin-grid { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 1rem; align-items: start; }
+.admin-form { display: grid; gap: .75rem; padding: 1rem; }
+.admin-form .field { display: grid; gap: .35rem; font-size: .85rem; color: var(--fg-muted); }
+.admin-form .check { display: flex; gap: .5rem; align-items: center; font-size: .9rem; color: var(--fg); }
+.form-msg { font-size: .85rem; color: var(--fg-muted); }
+.table-wrap { overflow: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.data-table th, .data-table td { padding: .65rem .75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.data-table th { color: var(--fg-muted); font-weight: 500; white-space: nowrap; }
+.data-table td.up { color: var(--up); }
+.data-table td.down { color: var(--down); }
+.admin-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.inp-sm { max-width: 140px; padding: .35rem .5rem; font-size: .8rem; }
+.btn-sm { padding: .35rem .55rem; font-size: .8rem; }
+.btn-ghost.danger { color: var(--down); }
+.admin-chart { margin-top: 1rem; padding-bottom: .75rem; }
+.admin-chart-controls { padding: 0 1rem .5rem; }
+.admin-chart-controls label { display: grid; gap: .3rem; font-size: .82rem; color: var(--fg-muted); }
+.admin-chart .ml { padding: 0 1rem; }
+.advisor-grid { align-items: stretch; }
+.admin-chat-input { width: 100%; resize: vertical; font: inherit; line-height: 1.4; }
+.admin-chat-empty { padding: 1rem; }
+.admin-chat-answer { padding: 1rem; line-height: 1.55; white-space: pre-wrap; }
+.admin-chat-note { padding: 0 1rem 1rem; line-height: 1.5; }
+@media (max-width: 1100px) { .admin-grid { grid-template-columns: 1fr; } }
