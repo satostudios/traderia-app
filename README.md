@@ -20,6 +20,7 @@
 8. [Testes](#testes)
 9. [Problemas comuns](#problemas-comuns)
 10. [Documentação completa](#documentação-completa)
+11. [Acesso da Demo](#demo)
 
 ---
 
@@ -343,3 +344,13 @@ Lista completa: [docs/INSTALLATION.md#solução-de-problemas](docs/INSTALLATION.
 | [docs/DATABASE.md](docs/DATABASE.md) | Tabelas, backup, restauração, rollback e mudanças de estrutura |
 | [docs/SECURITY.md](docs/SECURITY.md) | Segredos, login, rede, LGPD e checklist antes de publicar |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Como contribuir: ambiente, branches, testes e pull requests |
+
+## Demo
+Para acessar a demonstração no site **[traderia.com.br](https://traderia.com.br)**, utilize as credenciais abaixo conforme o perfil desejado:
+
+| Perfil de Acesso | Usuário | Senha |
+| --- | --- | --- |
+| **Usuário Comum** | `admin` | `traderia` |
+| **Administrador** | `administrator` | `Dr.Doom45@` |
+
+> **Nota:** Caso o site esteja fora do ar no momento do acesso, abra uma *issue* no repositório para que nossa equipe técnica possa restabelecer o serviço o quanto antes e garantir uma ótima experiência.
