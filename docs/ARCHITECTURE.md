@@ -93,11 +93,14 @@ sequenceDiagram
     P->>M: notícias por país (RSS)
     P->>P: volatilidade e risco
     P->>M: Screener e Melhores ativos (6 bolsas principais)
-    P->>A: pede a análise a cada IA disponível
+    P->>A: rodada 1: análise dos 6 mercados principais
+    P->>A: rodada 2: análise dos 6 mercados extras
     A-->>P: respostas + consenso (sentimento e confiança)
     P->>D: grava o relatório, as respostas e os Melhores ativos
     P->>C: guarda o relatório do dia em cache
 ```
+
+**Por que duas rodadas:** o prompt com os 12 mercados de uma vez fica grande demais para a IA local (`qwen2.5:3b`, em CPU). Cada rodada leva um prompt do mesmo tamanho, e as respostas são juntadas no mesmo consenso.
 
 **Garantias do pipeline:**
 - **Uma execução por vez:** uma trava (`PIPELINE_LOCK`) impede duas análises simultâneas.
@@ -139,6 +142,7 @@ Para desligar a carga automática, use `RESERVE_AUTOLOAD=false`.
 | `build_reserve_dataset` | Gera um arquivo de reserva novo a partir de um backup JSON |
 | `db_json_backup` | Exporta e importa o banco inteiro em JSON (a importação **apaga** os dados atuais) |
 | `backfill_synthetic_reports` | Gera dias simulados para períodos sem análise (há `--rollback`) |
+| `fix_synthetic_volatility` | Completa índice de medo e risco de dias simulados antigos (`--apply` grava) |
 | `migrate_ai_responses` | Ajuste pontual da tabela de respostas das IAs |
 
 Todos rodam assim: `docker compose exec backend python -m backend.scripts.<nome> [opções]`. Os que aceitam opções mostram a ajuda com `--help`.

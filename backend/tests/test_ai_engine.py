@@ -295,3 +295,73 @@ async def test_deepseek_client_placeholder_key():
             os.environ["DEEPSEEK_API_KEY"] = original_key
         else:
             os.environ.pop("DEEPSEEK_API_KEY", None)
+
+
+def test_aggregator_cobre_os_12_mercados(aggregator, mock_ai_response):
+    from backend.ai_engine.aggregator import ALL_MARKETS
+    result = aggregator.aggregate({"ia1": {**mock_ai_response, "success": True}})
+    assert list(result["mercados"]) == ALL_MARKETS and len(ALL_MARKETS) == 12
+
+
+def _dados(prompt):
+    return prompt.split("## Output")[0]
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_segunda_rodada_mercados_extras(mock_ai_response, monkeypatch):
+    """Os 6 extras vão numa segunda rodada (prompt do mesmo tamanho) e entram no consenso."""
+    import backend.ai_engine.litellm_client as lc
+    monkeypatch.setattr(lc, "await_ollama_idle", AsyncMock(return_value=True))
+    orch = AIOrchestrator()
+    extra = {"score_confianca": 70, "mercados": {
+        "franca": {"sentimento": "otimista", "score": 77, "resumo": "CAC em alta", "oportunidades": ["Luxo"], "riscos": []},
+        "brasil": {"sentimento": "pessimista", "score": 1, "resumo": "não deve sobrescrever", "oportunidades": [], "riscos": []},
+    }}
+    prompts = []
+
+    async def fake(prompt):
+        prompts.append(prompt)
+        if '"franca"' in _dados(prompt):
+            return {**extra, "success": True}
+        return {**mock_ai_response, "success": True}
+
+    for client in orch.clients.values():
+        client.analyze = fake
+    market_data = {
+        "brasil": {"name": "Brasil", "indices": {"ibovespa": {"current": 1, "change_pct": 0.5}}},
+        "franca": {"name": "França", "indices": {"cac40": {"current": 1, "change_pct": 1.2}}},
+    }
+    result = await orch.analyze_markets(market_data, {})
+    mercados = result["consensus"]["mercados"]
+    assert mercados["franca"]["resumo"] == "CAC em alta"
+    assert mercados["franca"]["sentimento"] == "otimista"
+    assert mercados["brasil"]["resumo"] == "Alta"          # a rodada extra não mexe nos principais
+    assert len(prompts) == 2 * len(orch.clients)
+    principais = [p for p in prompts if '"brasil"' in _dados(p)]
+    extras = [p for p in prompts if '"franca"' in _dados(p)]
+    assert len(principais) == len(extras) == len(orch.clients)
+    assert all('"franca"' not in _dados(p) for p in principais)
+    assert all('"brasil"' not in _dados(p) for p in extras)
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_extras_sem_ia_recebem_sintese(mock_ai_response, monkeypatch):
+    """Se ninguém responde a rodada extra, o mercado extra recebe a síntese dos dados."""
+    import backend.ai_engine.litellm_client as lc
+    monkeypatch.setattr(lc, "await_ollama_idle", AsyncMock(return_value=True))
+    orch = AIOrchestrator()
+
+    async def fake(prompt):
+        if '"franca"' in _dados(prompt):
+            return {"error": "timeout", "success": False}
+        return {**mock_ai_response, "success": True}
+
+    for client in orch.clients.values():
+        client.analyze = fake
+    market_data = {
+        "brasil": {"name": "Brasil", "indices": {"ibovespa": {"current": 1, "change_pct": 0.5}}},
+        "franca": {"name": "França", "indices": {"cac40": {"current": 1, "change_pct": 1.5}}},
+    }
+    result = await orch.analyze_markets(market_data, {})
+    franca = result["consensus"]["mercados"]["franca"]
+    assert franca["sentimento"] == "otimista" and "Alta de 1.50%" in franca["resumo"]

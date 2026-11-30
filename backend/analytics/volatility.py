@@ -11,6 +11,18 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def risk_fields(annual_pct: float) -> Dict[str, Any]:
+    """Índice de medo, nível e cor de risco a partir da volatilidade anual (%).
+
+    É a mesma regra do cálculo diário (VolatilityEngine), usada também para os
+    dias simulados, que gravam a volatilidade mas não esses três campos.
+    """
+    engine = VolatilityEngine()
+    fear = engine._calculate_fear_score(float(annual_pct))
+    level = engine._classify_risk(fear)
+    return {"fear_score": round(fear, 1), "risk_level": level, "risk_color": engine._risk_color(level)}
+
+
 class VolatilityEngine:
     """Calcula métricas de volatilidade para um mercado."""
 

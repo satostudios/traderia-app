@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 import { X, ExternalLink, RefreshCw } from "lucide-react";
 import { apiClient } from "../api/client";
 import Flag from "./art/Flag";
-import { MARKET_META } from "./MarketCard";
 
 // O backend grava a fonte como texto ("source": "CNBC"); o NewsAPI usa {name}.
 const sourceName = (a) => (typeof a.source === "string" ? a.source : a.source?.name) || "";
@@ -95,7 +94,7 @@ export default function NewsModal({ market, label, flag, onClose, preload, dateL
               borderRadius: "4px", padding: "1.25rem", marginBottom: "1.5rem",
             }}>
               <div style={{ fontSize: "0.7rem", color: "#3b82f6", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "0.5rem" }}>
-                {MARKET_META[market]?.extra ? "Sobre estas notícias" : "Resumo IA"}
+                {data.summary?.startsWith("Manchetes do dia") ? "Sobre estas notícias" : "Resumo IA"}
               </div>
               <p style={{ fontSize: "0.875rem", lineHeight: 1.7, color: "var(--fg-muted)" }}>
                 {data.summary}

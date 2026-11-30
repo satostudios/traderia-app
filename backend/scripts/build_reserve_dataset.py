@@ -84,7 +84,9 @@ def build(source: Path, out: Path) -> dict:
         "pipeline_ids": [r["pipeline_id"] for r in reports],
     }
     lines = [json.dumps(header, ensure_ascii=False, separators=(",", ":"))]
+    from backend.reserve.service import fix_synthetic_volatility
     for r in reports:
+        fix_synthetic_volatility(r["report_json"])
         bundle = {
             "report": {k: v for k, v in r.items() if k != "id"},
             "ai_responses": by_report_ai.get(r["id"], []),

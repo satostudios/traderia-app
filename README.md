@@ -46,7 +46,7 @@
 | **Administração** | Usuários, carteiras de todos, comparação com o índice e um assistente de IA com limites de segurança. |
 | **LGPD** | Termos de Uso, Política de Privacidade, Aviso de Riscos, aceite registrado e "Meus dados" (baixar ou apagar tudo). |
 
-**Bolsas acompanhadas:** Brasil, EUA, Alemanha, Inglaterra, Japão e Turquia (com análise de IA, Screener e Melhores ativos), mais França, Hong Kong, Índia, Canadá, Coreia e Austrália (índice e notícias).
+**Bolsas acompanhadas (todas com análise das IAs e resumo das notícias):** Brasil, EUA, Alemanha, Inglaterra, Japão e Turquia, que também têm Screener e Melhores ativos, mais França, Hong Kong, Índia, Canadá, Coreia do Sul e Austrália.
 
 ### Diferenciais
 
@@ -256,7 +256,7 @@ flowchart LR
 1. Às 10h19 (seg–sex), o agendador dispara o pipeline.
 2. O backend coleta índices (yfinance) e notícias (RSS) das 12 bolsas.
 3. Calcula a volatilidade e roda o Screener e os Melhores ativos.
-4. Pede a análise a cada IA disponível e junta tudo num consenso.
+4. Pede a análise a cada IA disponível, em duas rodadas (6 mercados principais e 6 extras), e junta tudo num consenso.
 5. Grava no PostgreSQL e deixa o resultado no cache (Redis).
 6. O site lê pelo `/api/v1/dashboard`.
 

@@ -139,6 +139,32 @@ def reserve_mark(report_json: dict | None) -> dict | None:
     return ((report_json or {}).get("mlops") or {}).get("reserva")
 
 
+RISK_KEYS = ("fear_score", "risk_level", "risk_color")
+
+
+def fix_synthetic_volatility(report_json: dict | None) -> int:
+    """Completa índice de medo, nível e cor de risco dos dias simulados.
+
+    O gerador antigo gravava esses campos fora do bloco "volatility" (e com cores
+    em texto), então a tela mostrava "—". Calcula de novo a partir da volatilidade
+    anual já gravada, com a mesma regra da análise real, e põe no lugar certo.
+    Retorna quantos mercados foram corrigidos. Não mexe em dias reais.
+    """
+    if report_origin(report_json) != "simulado":
+        return 0
+    from backend.analytics.volatility import risk_fields
+    fixed = 0
+    for entry in (report_json.get("volatility") or {}).values():
+        inner = entry.get("volatility") if isinstance(entry, dict) else None
+        if not isinstance(inner, dict) or "fear_score" in inner or inner.get("annual_pct") is None:
+            continue
+        inner.update(risk_fields(inner["annual_pct"]))
+        for key in RISK_KEYS:
+            entry.pop(key, None)
+        fixed += 1
+    return fixed
+
+
 # ── Operações ────────────────────────────────────────────────────────────────
 
 async def status(path: Path | None = None) -> dict:
@@ -194,6 +220,7 @@ async def import_reserve(path: Path | None = None, force: bool = False) -> dict:
                 continue
 
             report_json = rep["report_json"]
+            fix_synthetic_volatility(report_json)
             mlops = dict(report_json.get("mlops") or {})
             mlops["reserva"] = {"tag": TAG, "origem": report_origin(report_json),
                                 "carregado_em": loaded_at.isoformat()}

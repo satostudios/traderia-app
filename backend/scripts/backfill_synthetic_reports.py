@@ -49,6 +49,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from sqlalchemy import delete, select
 
 from backend.ai_engine.aggregator import MARKETS as AI_MARKETS, ResponseAggregator
+from backend.analytics.volatility import risk_fields
 from backend.collectors.market_collector import MARKET_CONFIG
 from backend.collectors.news_collector import (
     EXTRA_MARKET_SUMMARY,
@@ -420,18 +421,6 @@ def _index_payload(market: str, index_key: str, symbol: str, bars: Sequence[Dict
     }
 
 
-def _risk_level(fear: float) -> Tuple[str, str]:
-    if fear > 80:
-        return "muito_alto", "red"
-    if fear > 60:
-        return "alto", "orange"
-    if fear > 40:
-        return "moderado", "yellow"
-    if fear > 20:
-        return "baixo", "green"
-    return "muito_baixo", "blue"
-
-
 def _bollinger(closes: Sequence[float]) -> Dict[str, Any]:
     window = list(closes[-20:])
     middle = statistics.fmean(window)
@@ -485,8 +474,7 @@ def _volatility_payload(
     ]
     daily_std = statistics.pstdev(returns) if len(returns) > 1 else 0.0
     annual_pct = daily_std * math.sqrt(252) * 100
-    fear = min(100.0, annual_pct / 20.0 * 50.0)
-    level, color = _risk_level(fear)
+    risk = risk_fields(annual_pct)   # mesma regra do cálculo diário
     atr_value = _atr(bars)
     atr_pct = (atr_value / closes[-1] * 100) if closes[-1] else 0.0
     if atr_pct > 2:
@@ -514,10 +502,9 @@ def _volatility_payload(
                 "interpretation": atr_interp,
             },
             "bollinger": _bollinger(closes),
+            # dentro de "volatility", onde a tela lê (antes ficavam um nível acima)
+            **risk,
         },
-        "fear_score": _rnd(fear),
-        "risk_level": level,
-        "risk_color": color,
         "returns": {
             "daily": _rnd(daily_return),
             "weekly": _rnd(weekly),

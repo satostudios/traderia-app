@@ -97,6 +97,8 @@ MARKET_NAMES = {
 }
 
 
+# Texto usado só pelos dias simulados antigos (backfill_synthetic_reports). Desde que
+# os 12 mercados recebem resumo de IA, a coleta real não usa mais esta frase.
 EXTRA_MARKET_SUMMARY = (
     "Manchetes do dia dos principais jornais do país. O resumo por IA cobre "
     "só os 6 mercados principais."
@@ -112,19 +114,6 @@ async def fetch_market_news(market: str) -> Dict[str, Any]:
     articles = await _fetch_headlines(country, market)
     if not articles:
         return {"market": market, "summary": "Sem notícias disponíveis no momento.", "articles": []}
-
-    # Mercados extras (França, Índia...): só manchetes, sem resumo de IA, para
-    # não somar 6 chamadas de consenso por dia ao pipeline nem ao modelo local.
-    from backend.ai_engine.aggregator import MARKETS as AI_MARKETS
-    if market not in AI_MARKETS:
-        return {
-            "market": market,
-            "summary": EXTRA_MARKET_SUMMARY,
-            "articles": [
-                {"title": x["title"], "source": x.get("source", {}).get("name", ""), "url": x.get("url", "")}
-                for x in articles[:NEWS_MAX_ARTICLES]
-            ],
-        }
 
     # IA sob semáforo global — máximo 2 mercados sumarizando em paralelo
     async with NEWS_AI_SEMAPHORE:

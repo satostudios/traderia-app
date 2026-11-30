@@ -10,7 +10,7 @@ export const MARKET_META = {
   inglaterra: { flag: "🇬🇧", code: "GB", currency: "GBP", label: "Inglaterra", index: "FTSE 100",   benchmark: "ftse100" },
   japao:      { flag: "🇯🇵", code: "JP", currency: "JPY", label: "Japão",      index: "Nikkei 225", benchmark: "nikkei225" },
   turquia:    { flag: "🇹🇷", code: "TR", currency: "TRY", label: "Turquia",    index: "BIST 100",   benchmark: "bist100" },
-  // Mercados extras: dados, gráfico, volatilidade e notícias. Sem análise das IAs e sem screener.
+  // Mercados extras: dados, gráfico, volatilidade, notícias e análise das IAs. Sem Screener (não há lista de ações).
   franca:     { flag: "🇫🇷", code: "FR", currency: "EUR", label: "França",     index: "CAC 40",     benchmark: "cac40",    extra: true },
   hongkong:   { flag: "🇭🇰", code: "HK", currency: "HKD", label: "Hong Kong",  index: "Hang Seng",  benchmark: "hangseng", extra: true },
   india:      { flag: "🇮🇳", code: "IN", currency: "INR", label: "Índia",      index: "Nifty 50",   benchmark: "nifty50",  extra: true },

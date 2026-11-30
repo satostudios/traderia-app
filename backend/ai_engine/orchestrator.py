@@ -15,7 +15,7 @@ import httpx
 from typing import Dict, Any, List
 from datetime import datetime, UTC
 
-from .aggregator       import ResponseAggregator, MARKETS as AI_MARKETS
+from .aggregator       import ResponseAggregator, MARKETS as AI_MARKETS, EXTRA_MARKETS, ALL_MARKETS
 from .validation       import validate_analysis_response
 from backend.config    import settings
 from MLOPS.cost_tracker  import CostLedger
@@ -61,6 +61,39 @@ Você é um analista financeiro quantitativo sênior especializado em mercados g
   "recomendacoes_top3": [{{"tipo": "compra|venda|aguardar", "ativo": "ticker", "mercado": "país", "motivo": "técnico"}}],
   "riscos_globais": [{{"risco": "descrição", "probabilidade": "baixa|media|alta", "impacto": "baixo|medio|alto"}}],
   "resumo_executivo": "2-3 frases calibradas sobre o que os dados mostram hoje"
+}}
+"""
+
+# Segunda rodada: os 6 mercados extras, num prompt do mesmo tamanho do principal
+# (o modelo local em CPU não termina um prompt com os 12 de uma vez).
+EXTRA_ANALYSIS_PROMPT = """\
+Você é um analista financeiro quantitativo sênior especializado em mercados globais.
+
+## Dados de Mercado (hoje)
+{market_data}
+
+## Métricas de Volatilidade (hoje)
+{volatility_data}
+
+## Regras:
+- Baseie-se APENAS nos dados fornecidos. Sem extrapolações.
+- Sentimento por mercado deve refletir change_pct e fear_score do dia.
+- Use linguagem calibrada: prefira "melhor desempenho relativo" a "otimismo", "pressão cambial" a "pessimismo".
+- fear_score > 70 → cite volatilidade alta nos riscos.
+- Bollinger %B > 0.95 → sobrecomprado. %B < 0.05 → sobrevendido. bandwidth < 2% → compressão.
+- score_confiança reflete qualidade dos dados, não otimismo.
+
+## Output (JSON válido, sem markdown)
+{{
+  "score_confianca": 0-100,
+  "mercados": {{
+    "franca":    {{"sentimento": "otimista|neutro|pessimista", "score": 0-100, "resumo": "1 frase", "oportunidades": ["..."], "riscos": ["..."]}},
+    "hongkong":  {{mesma estrutura}},
+    "india":     {{mesma estrutura}},
+    "canada":    {{mesma estrutura}},
+    "coreia":    {{mesma estrutura}},
+    "australia": {{mesma estrutura}}
+  }}
 }}
 """
 
@@ -125,19 +158,21 @@ class AIOrchestrator:
                     indices[k] = {f: v[f] for f in ("current", "change_pct") if f in v}
             return {"name": data.get("name"), "indices": indices}
 
-        # Só os 6 mercados que o prompt pede: os extras (França, Índia...) ficam
-        # fora para não aumentar o prompt do modelo local, que já é lento.
-        clean_market = {k: _clean_market(v) for k, v in market_data.items() if k in AI_MARKETS}
-        clean_vol = {
-            k: v.get("volatility", {})
-            for k, v in volatility_data.items()
-            if "error" not in v and k in AI_MARKETS
-        }
+        # Duas rodadas com prompts do mesmo tamanho: os 6 mercados principais e,
+        # depois, os 6 extras. Um prompt único com os 12 não termina no modelo local.
+        def _build_prompt(template: str, markets) -> str:
+            clean_market = {k: _clean_market(v) for k, v in market_data.items() if k in markets}
+            clean_vol = {
+                k: v.get("volatility", {})
+                for k, v in volatility_data.items()
+                if "error" not in v and k in markets
+            }
+            return template.format(
+                market_data=json.dumps(clean_market, ensure_ascii=False, separators=(",", ":")),
+                volatility_data=json.dumps(clean_vol, ensure_ascii=False, separators=(",", ":")),
+            )
 
-        prompt = ANALYSIS_PROMPT.format(
-            market_data=json.dumps(clean_market, ensure_ascii=False, separators=(",", ":")),
-            volatility_data=json.dumps(clean_vol, ensure_ascii=False, separators=(",", ":")),
-        )
+        prompt = _build_prompt(ANALYSIS_PROMPT, AI_MARKETS)
 
         ledger = CostLedger()
         ledger.set_prompt_size(prompt)
@@ -160,16 +195,12 @@ class AIOrchestrator:
             logger.info(f"Orchestrator: + {len(user_clients)} IA(s) do usuário: {list(user_clients)}")
         clients = {**self.clients, **user_clients}
 
-        task_map = {
-            name: asyncio.create_task(self._analyze_with_retry(name, client, prompt))
-            for name, client in clients.items()
-        }
 
         # GRATUIDADE_IA: caminho DIRETO ao Ollama (sem proxy LiteLLM) como membro
         # extra do consenso. O proxy aplica timeout ~60s na rota ollama sob carga e
         # corta o JSON no meio (truncamento → "all AIs failed" → consenso sintético).
         # A chamada direta /api/chat com format=json completa o prompt de 6 mercados.
-        async def _call_qwen_direct() -> Dict[str, Any]:
+        async def _call_qwen_direct(prompt: str) -> Dict[str, Any]:
             from .litellm_client import SYSTEM_PROMPT as _ORCH_SYSTEM_PROMPT
             from .validation import clean_json
             raw = ""
@@ -205,32 +236,37 @@ class AIOrchestrator:
                 logger.warning(f"Orchestrator qwen_direct failed: {type(e).__name__}: {e} (prompt={len(prompt)}ch raw={raw[:160]!r})")
             return {"error": "qwen_direct failed", "ia": "qwen_direct", "success": False, "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
 
-        task_map["qwen_direct"] = asyncio.create_task(_call_qwen_direct())
+        async def _run_round(round_prompt: str) -> Dict[str, Any]:
+            task_map = {
+                name: asyncio.create_task(self._analyze_with_retry(name, client, round_prompt))
+                for name, client in clients.items()
+            }
+            task_map["qwen_direct"] = asyncio.create_task(_call_qwen_direct(round_prompt))
+            return await self._collect_round(task_map)
 
-        # Bounded wait (900s — Ollama local em CPU leva 300s+ com o prompt grande
-        # de 6 mercados; janela < tempo de geração ⇒ todas as IAs "falham" e o
-        # consenso vira sintético) collecting every result as it arrives.
-        # NEVER cancel in-flight tasks: aborting makes the Ollama server keep
-        # processing the request (phantom backlog) → timeouts in mass. Leftovers
-        # finish on their own within their own httpx timeout.
-        pending = set(task_map.values())
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + 900
-        task_by_id = {id(t): name for name, t in task_map.items()}
-        ai_responses = {}
-        while pending:
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                break
-            done, pending = await asyncio.wait(pending, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
-            for t in done:
-                name = task_by_id[id(t)]
-                try:
-                    ai_responses[name] = t.result()
-                except Exception:
-                    ai_responses[name] = {"error": "exception", "ia": name, "success": False}
-        for name, _t in task_map.items():
-            ai_responses.setdefault(name, {"error": "timeout", "ia": name, "success": False})
+        ai_responses = await _run_round(prompt)
+
+        # Segunda rodada: mercados extras. As respostas entram no "mercados" de cada IA.
+        if any(k in market_data for k in EXTRA_MARKETS):
+            try:
+                from .litellm_client import await_ollama_idle
+                await await_ollama_idle()
+            except Exception:
+                pass
+            extra_responses = await _run_round(_build_prompt(EXTRA_ANALYSIS_PROMPT, EXTRA_MARKETS))
+            merged = 0
+            for name, extra in extra_responses.items():
+                if not extra.get("success"):
+                    continue
+                if extra.get("usage", {}).get("prompt_tokens"):
+                    ledger.add_from_response(f"{name}_extras", extra)
+                base = ai_responses.get(name)
+                if base and base.get("success"):
+                    novos = {k: v for k, v in (extra.get("mercados") or {}).items()
+                             if k in EXTRA_MARKETS and isinstance(v, dict)}
+                    base.setdefault("mercados", {}).update(novos)
+                    merged += len(novos)
+            logger.info(f"Orchestrator: rodada dos mercados extras — {merged} análises de mercado incorporadas")
 
         for name, resp in ai_responses.items():
             if not resp.get("success"):
@@ -304,13 +340,44 @@ class AIOrchestrator:
             "improvements": improvements,
         }
 
+    async def _collect_round(self, task_map: Dict[str, Any]) -> Dict[str, Any]:
+        """Espera as IAs de uma rodada (até 900s), sem cancelar as que ficarem para trás."""
+        # Bounded wait (900s — Ollama local em CPU leva 300s+ com o prompt grande
+        # de 6 mercados; janela < tempo de geração ⇒ todas as IAs "falham" e o
+        # consenso vira sintético) collecting every result as it arrives.
+        # NEVER cancel in-flight tasks: aborting makes the Ollama server keep
+        # processing the request (phantom backlog) → timeouts in mass. Leftovers
+        # finish on their own within their own httpx timeout.
+        pending = set(task_map.values())
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 900
+        task_by_id = {id(t): name for name, t in task_map.items()}
+        ai_responses = {}
+        while pending:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break
+            done, pending = await asyncio.wait(pending, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                name = task_by_id[id(t)]
+                try:
+                    ai_responses[name] = t.result()
+                except Exception:
+                    ai_responses[name] = {"error": "exception", "ia": name, "success": False}
+        for name, _t in task_map.items():
+            ai_responses.setdefault(name, {"error": "timeout", "ia": name, "success": False})
+        return ai_responses
+
     def _generate_synthetic_consensus(self, market_data: Dict, volatility_data: Dict, ai_responses: Dict) -> Dict:
         """Fallback when all AIs fail — generate basic consensus from market data alone."""
         from datetime import datetime
 
         # Build simple market summaries from raw data
         mercados = {}
-        for market_key in ["brasil", "eua", "alemanha", "inglaterra", "japao", "turquia"]:
+        for market_key in ALL_MARKETS:
+            # extras sem dados ficam de fora; os principais mantêm "Dados indisponíveis"
+            if market_key in EXTRA_MARKETS and market_key not in market_data:
+                continue
             mdata = market_data.get(market_key, {})
             vdata = volatility_data.get(market_key, {}).get("volatility", {})
             indices = mdata.get("indices", {})
@@ -349,9 +416,9 @@ class AIOrchestrator:
 
         # Global sentiment from average
         sentiments = [m["sentimento"] for m in mercados.values()]
-        if sentiments.count("otimista") > 3:
+        if sentiments.count("otimista") > len(sentiments) / 2:
             geral = "otimista"
-        elif sentiments.count("pessimista") > 3:
+        elif sentiments.count("pessimista") > len(sentiments) / 2:
             geral = "pessimista"
         else:
             geral = "neutro"

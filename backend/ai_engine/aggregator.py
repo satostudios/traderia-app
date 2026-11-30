@@ -10,7 +10,12 @@ from collections import Counter
 logger = logging.getLogger(__name__)
 
 SENTIMENTO_SCORE = {"otimista": 1, "neutro": 0, "pessimista": -1}
+# Mercados principais: análise das IAs + Screener + Melhores ativos.
 MARKETS = ["brasil", "eua", "alemanha", "inglaterra", "japao", "turquia"]
+# Mercados extras: análise das IAs numa segunda rodada (prompt do mesmo tamanho),
+# sem Screener nem Melhores ativos (não há lista de ações para eles).
+EXTRA_MARKETS = ["franca", "hongkong", "india", "canada", "coreia", "australia"]
+ALL_MARKETS = MARKETS + EXTRA_MARKETS
 
 
 class ResponseAggregator:
@@ -78,7 +83,7 @@ class ResponseAggregator:
         """Consolida análise por mercado."""
         market_consensus = {}
         
-        for market in MARKETS:
+        for market in ALL_MARKETS:
             sentimentos = []
             score_pairs  = []   # (score, weight) — renormalizado abaixo (AUDIT-07)
             resumos     = []

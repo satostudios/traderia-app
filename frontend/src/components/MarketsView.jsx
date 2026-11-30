@@ -296,9 +296,7 @@ export default function MarketsView({ markets, volatility, consensus, marketKey,
                   {reading.riscos?.length > 0 && (<><div className="side-title" style={{ marginTop: 8 }}>Riscos</div><ul className="list-dash">{reading.riscos.map((o, i) => <li key={i}>{o}</li>)}</ul></>)}
                 </>
               ) : <p style={{ margin: 0, fontSize: 12.5, color: "var(--fg-subtle)" }}>
-                {meta.extra
-                  ? "Mercado acompanhado só com dados e notícias. A análise das IAs cobre os 6 mercados principais."
-                  : "As IAs não analisaram este mercado nesta análise."}
+                As IAs não analisaram este mercado nesta análise.
               </p>}
             </div>
 

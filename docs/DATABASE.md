@@ -37,6 +37,7 @@ Numa instalação nova, basta subir o sistema. As tabelas aparecem sozinhas.
   - **Status:** `docker compose exec backend python -m backend.scripts.reserve_seed --status`
   - **Remover o que a reserva inseriu:** `... reserve_seed --rollback --yes`
   - **Desligar a carga automática:** `RESERVE_AUTOLOAD=false`
+- **Dias simulados antigos sem "Medo (0–100)":** `docker compose exec backend python -m backend.scripts.fix_synthetic_volatility --apply` completa o índice com a mesma regra da análise real (sem `--apply`, só mostra o que mudaria).
 - **Usuários extras:** os nomes em `AUTH_USERS` são criados no banco ao subir, se ainda não existirem.
 
 ---

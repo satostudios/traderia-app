@@ -157,3 +157,62 @@ def test_arquivo_versionado_confere():
     assert h["contagem"]["relatorios"] == len(h["pipeline_ids"]) == len(set(h["pipeline_ids"]))
     omitted = set(h["origem"]["tabelas_omitidas"])
     assert {"legal_acceptances", "pf_audit", "user_ai_providers", "portfolios"} <= omitted
+
+
+# ── Índice de medo dos dias simulados ────────────────────────────────────────
+
+def _vol_simulado():
+    return {"mlops": {"synthetic_backfill": {"enabled": True}},
+            "volatility": {"brasil": {"volatility": {"annual_pct": 27.68, "daily_pct": 1.7},
+                                      "fear_score": 69.2, "risk_level": "alto", "risk_color": "orange"}}}
+
+
+def test_fix_synthetic_volatility_poe_o_medo_no_lugar_certo():
+    from backend.analytics.volatility import risk_fields
+    rj = _vol_simulado()
+    assert rs.fix_synthetic_volatility(rj) == 1
+    entry = rj["volatility"]["brasil"]
+    assert entry["volatility"]["fear_score"] == risk_fields(27.68)["fear_score"] == 69.2
+    assert entry["volatility"]["risk_level"] == "alto" and entry["volatility"]["risk_color"] == "#EF9F27"
+    assert not any(k in entry for k in rs.RISK_KEYS)          # sai do nível errado
+    assert rs.fix_synthetic_volatility(rj) == 0                # idempotente
+
+
+def test_fix_synthetic_volatility_nao_mexe_em_dia_real():
+    rj = _vol_simulado()
+    rj["mlops"] = {}
+    assert rs.fix_synthetic_volatility(rj) == 0
+    assert "fear_score" not in rj["volatility"]["brasil"]["volatility"]
+
+
+def test_backfill_grava_o_medo_dentro_de_volatility():
+    from backend.analytics.volatility import risk_fields
+    from backend.scripts.backfill_synthetic_reports import _volatility_payload
+    bars = [{"Open": 100 + i, "High": 101 + i * 1.02, "Low": 99 + i * 0.98, "Close": 100 + (i % 5) * 1.5 + i, "Volume": 1}
+            for i in range(30)]
+    out = _volatility_payload("brasil", {"ibovespa": bars}, "ibovespa", "^BVSP")
+    vol = out["volatility"]
+    esperado = risk_fields(vol["annual_pct"])          # annual_pct gravado já vem arredondado
+    assert abs(vol["fear_score"] - esperado["fear_score"]) <= 0.1
+    assert vol["risk_color"] == {"muito_alto": "#E24B4A", "alto": "#EF9F27", "moderado": "#F9CB42",
+                                 "baixo": "#1D9E75", "muito_baixo": "#0F6E56"}[vol["risk_level"]]
+    assert not any(k in out for k in rs.RISK_KEYS)
+
+
+def test_arquivo_reserva_tem_medo_igual_ao_da_analise_real():
+    if not rs.DEFAULT_FILE.exists():
+        pytest.skip("arquivo do banco reserva ausente")
+    from backend.analytics.volatility import risk_fields
+    simulados = conferidos = 0
+    for b in rs.iter_bundles(rs.DEFAULT_FILE):
+        rj = b["report"]["report_json"]
+        if rs.report_origin(rj) != "simulado":
+            continue
+        simulados += 1
+        for entry in rj["volatility"].values():
+            if isinstance(entry, dict) and "volatility" in entry:
+                inner = entry["volatility"]
+                assert {k: inner[k] for k in rs.RISK_KEYS} == risk_fields(inner["annual_pct"])
+                assert not any(k in entry for k in rs.RISK_KEYS)
+                conferidos += 1
+    assert simulados == 163 and conferidos == 163 * 12
