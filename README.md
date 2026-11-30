@@ -346,7 +346,7 @@ Lista completa: [docs/INSTALLATION.md#solução-de-problemas](docs/INSTALLATION.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Como contribuir: ambiente, branches, testes e pull requests |
 
 ## Demo
-Para acessar a demonstração no site **[traderia.com.br](https://www.google.com/search?q=https://traderia.com.br)**, utilize as credenciais abaixo conforme o perfil desejado:
+Para acessar a demonstração no site **[traderia.com.br](https://traderia.com.br)**, utilize as credenciais abaixo conforme o perfil desejado:
 
 | Perfil de Acesso | Usuário | Senha |
 | --- | --- | --- |
